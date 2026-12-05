@@ -53,6 +53,9 @@ $('species').addEventListener('click', (e) => {
   renderSpecies();
   render();
   pill();
+  anchor = 0;
+  scroller.scrollTo({ top: 0, behavior: 'smooth' });
+  setMode('normal');
   b.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
 });
 
@@ -112,6 +115,7 @@ $('tiers').addEventListener('click', (e) => {
     world.setTier(state.tier);
     render();
     pill();
+    revealPasture(document.querySelector(`[data-tier="${z.dataset.tier}"]`));
     return;
   }
   const c = e.target.closest('[data-label]');
@@ -166,6 +170,7 @@ function openDetail(id) {
   $('dClose').focus({ preventScroll: true });
 }
 function closeDetail() {
+  revealPasture();
   $('detail').hidden = true;
   $('detailBackdrop').hidden = true;
   state.open = null;
@@ -174,13 +179,43 @@ function closeDetail() {
 $('dClose').addEventListener('click', closeDetail);
 $('detailBackdrop').addEventListener('click', closeDetail);
 
-// ---------- sheet handle ----------
+// ---------- sheet size: normal, tall (list takes over while scrolling), low (more pasture) ----------
+const sheet = $('sheet');
+const scroller = $('sheetScroll');
+let mode = 'normal';
+let anchor = 0;      // scroll position where we last collapsed; expand again only past it
+let changedAt = 0;
+let quietUntil = 0; // ignore scroll events caused by our own scrollIntoView
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  changedAt = performance.now();
+  sheet.classList.toggle('tall', m === 'tall');
+  sheet.classList.toggle('low', m === 'low');
+  document.body.classList.toggle('tall', m === 'tall');
+  $('handle').setAttribute('aria-label', m === 'normal' ? 'Mehr Weide zeigen' : 'Label-Liste normal anzeigen');
+}
+scroller.addEventListener('scroll', () => {
+  const y = scroller.scrollTop;
+  if (performance.now() - changedAt < 450 || performance.now() < quietUntil) { anchor = y; return; } // let resizes and our own scrolling settle
+  if (mode !== 'tall' && y - anchor > 36) setMode('tall');
+  else if (mode === 'tall' && y < 4) { setMode('normal'); anchor = 0; }
+  if (y < 4) anchor = 0;
+}, { passive: true });
 $('handle').addEventListener('click', () => {
-  const s = $('sheet');
-  s.classList.toggle('low');
-  $('handle').setAttribute('aria-label', s.classList.contains('low') ? 'Label-Liste zeigen' : 'Mehr Weide zeigen');
+  anchor = scroller.scrollTop;
+  setMode(mode === 'normal' ? 'low' : 'normal');
 });
-$('sheet').addEventListener('transitionend', layout);
+// When something changes the pasture, shrink the list back so the animation is visible.
+function revealPasture(el) {
+  if (mode === 'normal') return;
+  anchor = scroller.scrollTop;
+  setMode('normal');
+  quietUntil = performance.now() + 1400;
+  if (el) setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 460);
+}
+// keep the 3D herd centred in the visible band, also while the sheet animates
+(function follow() { layout(); requestAnimationFrame(follow); })();
 
 // ---------- static bits ----------
 $('rules').innerHTML = QUICK_RULES.map((r) => `<div class="rule"><b>${esc(r.title)}</b>${esc(r.text)}</div>`).join('');
