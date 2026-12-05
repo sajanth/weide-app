@@ -6,7 +6,6 @@
 
 <p align="center">
   A playful pocket guide to Swiss animal-welfare labels for shopping at Coop, Migros and specialty stores.<br>
-  Pick an animal, and a little 3D pasture shows how animals under each label actually live.
 </p>
 
 <p align="center">
