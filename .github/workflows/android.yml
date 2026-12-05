@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -24,3 +26,16 @@ jobs:
         with:
           name: weide-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as the latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Weide (latest build)
+          make_latest: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Store APK on the apk branch
+        run: |
+          mkdir /tmp/apk && cp android/app/build/outputs/apk/debug/app-debug.apk /tmp/apk/weide.apk
+          cd /tmp/apk && git init -q -b apk && git add weide.apk
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "APK from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk
