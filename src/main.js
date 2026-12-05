@@ -5,6 +5,7 @@ import '@fontsource/nunito/500.css';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { PastureScene } from './scene.js';
 import './style.css';
 import { SPECIES, TIERS, STORES, LABELS, QUICK_RULES, CHECKED_ON, STS_URL } from './data.js';
@@ -26,6 +27,13 @@ const spOf = (id) => SPECIES.find((s) => s.id === id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const world = new PastureScene($('world'));
+
+// Haptic ticks for tapping animals: a light tap on press, a crisper one on pop,
+// a heavy thump every fifth tap in a row. Native on Android, navigator.vibrate on web.
+world.onJoy = (kind) => {
+  const style = kind === 'big' ? ImpactStyle.Heavy : kind === 'pop' ? ImpactStyle.Medium : ImpactStyle.Light;
+  Haptics.impact({ style }).catch(() => {});
+};
 
 function layout() {
   const top = document.querySelector('.top').getBoundingClientRect().bottom;
@@ -127,7 +135,7 @@ function pill(label) {
   const p = $('scenePill');
   const sp = spOf(state.species);
   const t = state.tier ? tierOf(state.tier) : null;
-  p.textContent = label ? `${label.name}: ${t.name}` : t ? `Stufe ${t.id}: ${t.name}` : `${sp.scene}. Tippe auf eine Stufe`;
+  p.textContent = label ? `${label.name}: ${t.name}` : t ? `Stufe ${t.id}: ${t.name}` : `${sp.scene}. Tippe ein Tier an ♥`;
   p.classList.remove('pop');
   void p.offsetWidth;
   p.classList.add('pop');

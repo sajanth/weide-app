@@ -350,6 +350,53 @@ function makeShed() {
 }
 
 // ---------- the scene controller ----------
+// ---------- tap joy: blush, hearts, pop rings ----------
+const CHEEKS = { cow: [0.24, -0.04, 0.26, 0.075], pig: [0.24, -0.03, 0.28, 0.075], hen: [0.08, -0.03, 0.135, 0.04] };
+const blushMat = new THREE.MeshBasicMaterial({ color: 0xff7f9e, transparent: true, opacity: 0.85 });
+function addCheeks(model) {
+  const [x, y, z, r] = CHEEKS[model.kind];
+  const out = [];
+  for (const sz of [z, -z]) {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), blushMat);
+    c.position.set(x, y, sz);
+    c.scale.set(0.4, 1, 1).multiplyScalar(0.001);
+    model.head.add(c);
+    out.push(c);
+  }
+  return out;
+}
+
+function spriteTex(draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const heartPath = (x) => {
+  x.beginPath();
+  x.moveTo(64, 110);
+  x.bezierCurveTo(10, 72, 8, 40, 22, 26);
+  x.bezierCurveTo(38, 10, 58, 18, 64, 36);
+  x.bezierCurveTo(70, 18, 90, 10, 106, 26);
+  x.bezierCurveTo(120, 40, 118, 72, 64, 110);
+  x.closePath();
+};
+const HEART_TEX = spriteTex((x) => {
+  heartPath(x);
+  x.fillStyle = '#ffffff'; x.fill();
+  x.lineWidth = 7; x.strokeStyle = 'rgba(120,20,50,0.35)'; x.stroke();
+  x.fillStyle = 'rgba(255,255,255,0.9)';
+  x.beginPath(); x.ellipse(40, 40, 10, 6, -0.7, 0, Math.PI * 2); x.fill();
+});
+const RING_TEX = spriteTex((x) => {
+  x.lineWidth = 10; x.strokeStyle = '#ffffff';
+  x.beginPath(); x.arc(64, 64, 52, 0, Math.PI * 2); x.stroke();
+});
+const HEART_COLORS = [0xff5c8a, 0xff7aa2, 0xff4d6d, 0xffa3c2, 0xff8fab];
+const GOLD = 0xffc93c;
+
 export class PastureScene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -409,6 +456,11 @@ export class PastureScene {
     this.lightLevel = 1;
     this.clock = new THREE.Clock();
     this.drag = null;
+    this.fx = [];
+    this.fxGroup = new THREE.Group();
+    this.scene.add(this.fxGroup);
+    this.ray = new THREE.Raycaster();
+    this.onJoy = null; // (strength) => void, set by the UI for haptics
     this.bindInput();
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -417,13 +469,133 @@ export class PastureScene {
 
   bindInput() {
     const c = this.canvas;
-    c.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, a: this.camAngle }; });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.drag) return;
-      this.camAngle = this.drag.a - (e.clientX - this.drag.x) * 0.006;
-      this.lastDrag = performance.now();
+    c.addEventListener('pointerdown', (e) => {
+      const hit = this.pick(e.clientX, e.clientY);
+      this.drag = { x: e.clientX, y: e.clientY, a: this.camAngle, hit, moved: false, t: performance.now() };
+      if (hit) { hit.pressed = true; hit.sqV -= 3; this.onJoy && this.onJoy('press'); }
     });
-    window.addEventListener('pointerup', () => { this.drag = null; });
+    window.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d) return;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) {
+        d.moved = true;
+        if (d.hit) d.hit.pressed = false; // it was a drag after all
+      }
+      if (d.moved) {
+        this.camAngle = d.a - (e.clientX - d.x) * 0.006;
+        this.lastDrag = performance.now();
+      }
+    });
+    const up = (e) => {
+      const d = this.drag;
+      this.drag = null;
+      if (!d || !d.hit) return;
+      d.hit.pressed = false;
+      if (!d.moved && e.type === 'pointerup') this.pop(d.hit);
+    };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  // Which animal is under the finger? Raycast first, then a forgiving
+  // screen-space search so small hens are easy to hit.
+  pick(cx, cy) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.camera.updateMatrixWorld();
+    this.ray.setFromCamera(ndc, this.camera);
+    const live = this.animals.filter((a) => a.spawnT >= 1);
+    const hits = this.ray.intersectObjects(live.map((a) => a.group), true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.animal) o = o.parent;
+      if (o) return o.userData.animal;
+    }
+    let best = null, bestD = 46;
+    const v = new THREE.Vector3();
+    for (const a of live) {
+      const hh = a.kind === 'cow' ? 1 : a.kind === 'pig' ? 0.65 : 0.45;
+      v.set(0, hh * a.baseScale, 0).add(a.group.position).project(this.camera);
+      const sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top;
+      const dd = Math.hypot(sx - cx, sy - cy);
+      if (dd < bestD) { bestD = dd; best = a; }
+    }
+    return best;
+  }
+
+  // The satisfying bit: spring release, hop, blush, hearts. Fast taps build a combo.
+  pop(a) {
+    const now = performance.now();
+    a.combo = now - a.lastPop < 900 ? a.combo + 1 : 1;
+    a.lastPop = now;
+    const c = a.combo;
+    const big = c % 5 === 0;
+    a.sqV += 7 + Math.min(c, 10) * 0.5;
+    a.jumpV = Math.max(a.jumpV, (a.kind === 'hen' ? 3.6 : 3) + Math.min(c, 12) * 0.18 + (big ? 2 : 0));
+    if (big) a.spinV = Math.PI * 2 * 2.2;
+    a.joy = 1;
+    a.idle = Math.max(a.idle, 1.6); // stop and enjoy it
+    a.peck = 0;
+
+    const head = new THREE.Vector3();
+    a.head.getWorldPosition(head);
+    head.y += a.kind === 'hen' ? 0.25 : 0.45;
+    const n = big ? 16 : 4 + Math.min(c, 8);
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      const out = big ? rand(2.2, 3.6) : rand(0.6, 1.6);
+      const gold = big && i % 3 === 0;
+      this.spawnFx('heart', head, {
+        vx: Math.cos(ang) * out, vy: rand(2.6, 4.2) + (big ? 1 : 0), vz: Math.sin(ang) * out,
+        size: (a.kind === 'hen' ? 0.42 : 0.6) * rand(0.8, 1.25) * (1 + Math.min(c, 10) * 0.04),
+        color: gold ? GOLD : HEART_COLORS[(Math.random() * HEART_COLORS.length) | 0],
+        life: rand(1.1, 1.6), delay: i * (big ? 0.008 : 0.02)
+      });
+    }
+    this.spawnFx('ring', head, { size: (a.kind === 'hen' ? 0.9 : 1.4) * (big ? 1.8 : 1), color: big ? GOLD : 0xffffff, life: 0.35 });
+    this.onJoy && this.onJoy(big ? 'big' : 'pop', c);
+  }
+
+  spawnFx(type, at, o) {
+    let f = this.fx.find((f) => f.dead && f.type === type);
+    if (!f) {
+      const m = new THREE.SpriteMaterial({ map: type === 'heart' ? HEART_TEX : RING_TEX, transparent: true, depthWrite: false, depthTest: false });
+      f = { type, sprite: new THREE.Sprite(m) };
+      f.sprite.renderOrder = 10;
+      this.fxGroup.add(f.sprite);
+      this.fx.push(f);
+    }
+    Object.assign(f, { dead: false, t: -(o.delay || 0), life: o.life, size: o.size, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, sway: Math.random() * 6 });
+    f.sprite.position.copy(at);
+    f.sprite.material.color.setHex(o.color);
+    f.sprite.material.rotation = type === 'heart' ? rand(-0.35, 0.35) : 0;
+    f.sprite.visible = false;
+  }
+
+  tickFx(dt) {
+    for (const f of this.fx) {
+      if (f.dead) continue;
+      f.t += dt;
+      if (f.t < 0) continue;
+      const s = f.sprite, k = f.t / f.life;
+      if (k >= 1) { f.dead = true; s.visible = false; continue; }
+      s.visible = true;
+      if (f.type === 'ring') {
+        s.scale.setScalar(f.size * (0.3 + ease(k) * 1.2));
+        s.material.opacity = (1 - k) * 0.9;
+        continue;
+      }
+      // hearts: burst out, float up with a wobble, elastic pop-in, fade out
+      f.vx *= Math.pow(0.12, dt); f.vz *= Math.pow(0.12, dt);
+      f.vy = lerp(f.vy, 1.1, 1 - Math.pow(0.05, dt));
+      s.position.x += (f.vx + Math.sin(f.t * 5 + f.sway) * 0.35) * dt;
+      s.position.y += f.vy * dt;
+      s.position.z += f.vz * dt;
+      const inT = Math.min(1, f.t / 0.22);
+      const elastic = inT >= 1 ? 1 : 1 + Math.sin(inT * Math.PI) * 0.45 * (1 - inT) + (ease(inT) - 1);
+      s.scale.setScalar(Math.max(0.001, f.size * elastic * (1 - Math.max(0, k - 0.75) * 2)));
+      s.material.opacity = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
+    }
   }
 
   resize() {
@@ -482,13 +654,13 @@ export class PastureScene {
 
   spawn(model, i) {
     const g = model.group;
-    const a = Math.random() * Math.PI * 2;
+    const ang = Math.random() * Math.PI * 2;
     const r = Math.random() * this.space.radius * 0.8;
-    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    g.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r);
     g.rotation.y = Math.random() * Math.PI * 2;
     g.scale.multiplyScalar(0.001);
     this.herdGroup.add(g);
-    return {
+    const a = {
       ...model,
       baseScale: model.kind === 'cow' && g.scale.x < 0.0008 ? 0.62 : 1,
       spawnT: -i * 0.08,
@@ -496,8 +668,15 @@ export class PastureScene {
       speed: model.kind === 'hen' ? rand(1.1, 1.6) : model.kind === 'pig' ? rand(0.8, 1.1) : rand(0.55, 0.8),
       phase: Math.random() * 10,
       idle: rand(0, 2),
-      peck: 0
+      peck: 0,
+      // tap reactions
+      sq: 0, sqV: 0, pressed: false, // squash spring (negative = squashed)
+      jumpY: 0, jumpV: 0, spin: 0, spinV: 0,
+      joy: 0, combo: 0, lastPop: 0,
+      cheeks: addCheeks(model)
     };
+    g.userData.animal = a;
+    return a;
   }
 
   setTier(tier) {
@@ -587,6 +766,7 @@ export class PastureScene {
     }
     this.leaving = this.leaving.filter((a) => { if (a.leaveT >= 1) { this.herdGroup.remove(a.group); return false; } return true; });
     if (this.burst) this.burst = Math.max(0, this.burst - dt * 1.5);
+    this.tickFx(dt);
 
     // camera: slow idle orbit unless the user dragged recently
     if (!this.drag && (!this.lastDrag || performance.now() - this.lastDrag > 2500)) this.camAngle += dt * 0.04;
@@ -665,10 +845,32 @@ export class PastureScene {
     const happy = this.tier === 'S' || this.tier === 'none';
     const bob = moving ? Math.abs(Math.sin(t * sp + a.phase)) * (a.kind === 'hen' ? 0.06 : 0.04) : 0;
     const hop = this.burst && happy ? Math.max(0, Math.sin((1 - this.burst) * Math.PI * 2 + a.phase)) * 0.35 * this.burst : 0;
-    g.position.y = bob + hop;
-    if (a.tail) a.tail.rotation.x = Math.sin(t * 3 + a.phase) * 0.35;
+    // squash spring: held down = squashed, release = jiggly overshoot
+    const sqTarget = a.pressed ? -0.28 : 0;
+    a.sqV += ((sqTarget - a.sq) * 260 - a.sqV * 11) * dt;
+    a.sq += a.sqV * dt;
+    a.sq = Math.max(-0.4, Math.min(0.45, a.sq));
+    // hop + twirl
+    if (a.jumpY > 0 || a.jumpV > 0) {
+      a.jumpV -= 22 * dt;
+      a.jumpY += a.jumpV * dt;
+      if (a.jumpY <= 0) { a.jumpY = 0; a.jumpV = 0; a.sqV -= 3.5; } // landing squish
+    }
+    if (a.spinV > 0) {
+      const step = Math.min(a.spinV * dt, Math.PI * 2 - a.spin);
+      a.spin += step; g.rotation.y += step;
+      if (a.spin >= Math.PI * 2 - 1e-4) { a.spin = 0; a.spinV = 0; }
+    }
+    a.joy = Math.max(0, a.joy - dt * 0.35);
+    const joy = ease(Math.min(1, a.joy * 1.6));
+    for (const ch of a.cheeks) ch.scale.set(0.4, 1, 1).multiplyScalar(Math.max(0.001, joy));
+    g.position.y = bob + hop + a.jumpY;
+    if (a.tail) a.tail.rotation.x = Math.sin(t * (3 + joy * 22) + a.phase) * (0.35 + joy * 0.4);
     if (a.head) {
-      if (a.kind === 'hen') {
+      if (joy > 0.05) {
+        a.head.rotation.z = lerp(a.head.rotation.z, 0.3 * joy, dt * 8); // chin up, happy
+        a.head.rotation.x = Math.sin(t * (a.kind === 'hen' ? 14 : 9)) * 0.2 * joy;
+      } else if (a.kind === 'hen') {
         a.peck = Math.max(0, a.peck - dt * 1.5);
         a.head.rotation.z = -Math.sin(a.peck * Math.PI * 3) * 0.9 * (a.peck > 0 ? 1 : 0);
       } else if (!moving) {
@@ -676,7 +878,8 @@ export class PastureScene {
       } else {
         a.head.rotation.z = lerp(a.head.rotation.z, 0, dt * 3);
       }
+      if (joy <= 0.05) a.head.rotation.x = lerp(a.head.rotation.x, 0, dt * 6);
     }
-    if (a.spawnT >= 1) g.scale.setScalar(a.baseScale);
+    if (a.spawnT >= 1) g.scale.set(a.baseScale * (1 - a.sq * 0.5), a.baseScale * (1 + a.sq), a.baseScale * (1 - a.sq * 0.5));
   }
 }
