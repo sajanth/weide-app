@@ -42,13 +42,11 @@ Standing in front of the meat shelf, it is hard to tell whether "Naturafarm", "I
 - **Honest badges:** *Falle* (trap) for labels that sound better than they are, *Im Wandel* (changing) for labels being reworked, and *Nicht bewertet* (not rated) where the tier is an estimate.
 - **Offline:** everything, fonts included, ships inside the app.
 
-The UI is in Swiss Standard German (with "ss" instead of "ß").
-
 ## How the data was built
 
 All tiers come from public sources, checked on **5 December 2026**. The data lives in one file, [`src/data.js`](src/data.js).
 
-### 1. One independent rating as the backbone
+### STS Label as the backbone
 
 The tiers follow the **[STS-Label-Kompass](https://sts-label-kompass.ch/label-produkt-suchen/)** by Schweizer Tierschutz STS (Swiss Animal Protection), launched in July 2026. STS rates every label separately for each animal, against up to 100 requirements in 14 criteria (housing, outdoor access, pasture, breeding, transport, slaughter and more), weighting pasture and light more heavily. See their [methodology](https://sts-label-kompass.ch/ueber-sts-label-kompass/methodik/).
 
@@ -61,17 +59,7 @@ The tiers follow the **[STS-Label-Kompass](https://sts-label-kompass.ch/label-pr
 
 Where STS publishes "points to the best rating" for a product, the app shows them, so labels in the same tier can still be compared (for example Bio Suisse pork at 17 points against IP-Suisse pork at 23).
 
-### 2. Fact-checking every rule on the cards
-
-Every number on a card was checked against a primary source, and anything that could not be verified was left out. Some findings that surprise people:
-
-- **KAGfreiland caps laying-hen flocks at 2,000, not 500.** The 500 limit applies to its broiler flocks ([KAGfreiland rules 2024](https://www.bioaktuell.ch/fileadmin/documents/ba/Bioregelwerk-2025/deutsch/3_Weitere_Label/KAG_Richtlinien_2024_de.pdf)).
-- **Bio Suisse cattle now eat at least 95% roughage**, up from 90% ([FiBL requirements 2026](https://www.bioaktuell.ch/fileadmin/documents/ba/Bioregelwerk-2026/deutsch/4_Merkblaetter/1132-anforderungen-kurzfassung.pdf)).
-- **Bio Suisse is S only for chicken and eggs.** STS rates it "good" (A) for pork, beef, veal and milk, mainly because of pasture and feeding space.
-- **Coop Naturafarm chicken and eggs are S**, level with Bio Suisse.
-- **Migros Optigal** is switching to a slower-growing breed and IP-Suisse rules by the end of 2027, still without outdoor access ([cash.ch, Sep 2026](https://www.cash.ch/news/migros-stellt-optigal-poulets-auf-langsam-wachsende-rasse-um-965858)).
-
-### 3. Key facts and their sources
+### Key facts and their sources
 
 | Fact | Source |
 | --- | --- |
@@ -90,7 +78,7 @@ Every number on a card was checked against a primary source, and anything that c
 | M-Check animal-welfare stars: 3 stars = Swiss legal minimum | [BFH](https://www.bfh.ch/de/aktuell/news/2022/das-tierwohl-im-fokus/) |
 | EU organic allows up to 4,800 broilers per house compartment | [EU 2020/464 Art. 15](https://gesetze.legal/eu/vo_eu_2020_464/15) |
 
-### 4. Known gaps
+### Known gaps
 
 - STS had not rated every label for every animal yet. Where a rating is missing, the label is left out for that animal, except **organic without the Knospe**, which is shown as B with a *Nicht bewertet* badge, based on STS advice that EU organic sits above Suisse Garantie.
 - Labels and retailer lines change often. Please re-check the tiers against the STS-Label-Kompass at least every six months and update `CHECKED_ON` in `src/data.js`.
