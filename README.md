@@ -141,3 +141,7 @@ cd android && ./gradlew assembleDebug
 ## Contributing
 
 Spotted an outdated tier or a new label? Open an issue with a link to the STS-Label-Kompass page or the label's own rules.
+
+## License
+
+[MIT](LICENSE). Label data comes from the public sources linked above; the ratings belong to Schweizer Tierschutz STS.
