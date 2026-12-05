@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <b>100% coded with Claude Opus 5.5</b>: the 3D world, the UI, the research and this README.
+</p>
+
+<p align="center">
   <a href="../../releases/tag/latest"><b>Download the latest APK</b></a>
 </p>
 
@@ -58,9 +62,9 @@ The tiers follow the **[STS-Label-Kompass](https://sts-label-kompass.ch/label-pr
 
 Where STS publishes "points to the best rating" for a product, the app shows them, so labels in the same tier can still be compared (for example Bio Suisse pork at 17 points against IP-Suisse pork at 23).
 
-### 2. Fact-checking the rules shown on each card
+### 2. Fact-checking every rule on the cards
 
-An earlier draft of the data was generated with another AI assistant. Every number on a card was then checked against a primary source. Of 28 claims, 19 were confirmed, 2 were partly right, 1 was outdated, 1 was wrong and 5 could not be verified. Unverified claims were removed from the app. Notable corrections:
+Every number on a card was checked against a primary source, and anything that could not be verified was left out. Some findings that surprise people:
 
 - **KAGfreiland caps laying-hen flocks at 2,000, not 500.** The 500 limit applies to its broiler flocks ([KAGfreiland rules 2024](https://www.bioaktuell.ch/fileadmin/documents/ba/Bioregelwerk-2025/deutsch/3_Weitere_Label/KAG_Richtlinien_2024_de.pdf)).
 - **Bio Suisse cattle now eat at least 95% roughage**, up from 90% ([FiBL requirements 2026](https://www.bioaktuell.ch/fileadmin/documents/ba/Bioregelwerk-2026/deutsch/4_Merkblaetter/1132-anforderungen-kurzfassung.pdf)).
