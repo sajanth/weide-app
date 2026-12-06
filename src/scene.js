@@ -383,19 +383,22 @@ const heartPath = (x) => {
   x.bezierCurveTo(120, 40, 118, 72, 64, 110);
   x.closePath();
 };
+// Looks like the red heart emoji: deep red with a soft top highlight.
 const HEART_TEX = spriteTex((x) => {
   heartPath(x);
-  x.fillStyle = '#ffffff'; x.fill();
-  x.lineWidth = 7; x.strokeStyle = 'rgba(120,20,50,0.35)'; x.stroke();
-  x.fillStyle = 'rgba(255,255,255,0.9)';
-  x.beginPath(); x.ellipse(40, 40, 10, 6, -0.7, 0, Math.PI * 2); x.fill();
+  const g = x.createLinearGradient(0, 14, 0, 112);
+  g.addColorStop(0, '#f2394a'); g.addColorStop(0.55, '#d0122b'); g.addColorStop(1, '#a3071d');
+  x.fillStyle = g; x.fill();
+  x.save(); x.clip();
+  const h = x.createRadialGradient(42, 38, 2, 42, 38, 30);
+  h.addColorStop(0, 'rgba(255,255,255,0.75)'); h.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = h; x.fillRect(0, 0, 128, 128);
+  x.restore();
 });
 const RING_TEX = spriteTex((x) => {
   x.lineWidth = 10; x.strokeStyle = '#ffffff';
   x.beginPath(); x.arc(64, 64, 52, 0, Math.PI * 2); x.stroke();
 });
-const HEART_COLORS = [0xff5c8a, 0xff7aa2, 0xff4d6d, 0xffa3c2, 0xff8fab];
-const GOLD = 0xffc93c;
 
 export class PastureScene {
   constructor(canvas) {
@@ -540,19 +543,13 @@ export class PastureScene {
     const head = new THREE.Vector3();
     a.head.getWorldPosition(head);
     head.y += a.kind === 'hen' ? 0.25 : 0.45;
-    const n = big ? 16 : 4 + Math.min(c, 8);
-    for (let i = 0; i < n; i++) {
-      const ang = (i / n) * Math.PI * 2 + Math.random() * 0.6;
-      const out = big ? rand(2.2, 3.6) : rand(0.6, 1.6);
-      const gold = big && i % 3 === 0;
-      this.spawnFx('heart', head, {
-        vx: Math.cos(ang) * out, vy: rand(2.6, 4.2) + (big ? 1 : 0), vz: Math.sin(ang) * out,
-        size: (a.kind === 'hen' ? 0.42 : 0.6) * rand(0.8, 1.25) * (1 + Math.min(c, 10) * 0.04),
-        color: gold ? GOLD : HEART_COLORS[(Math.random() * HEART_COLORS.length) | 0],
-        life: rand(1.1, 1.6), delay: i * (big ? 0.008 : 0.02)
-      });
-    }
-    this.spawnFx('ring', head, { size: (a.kind === 'hen' ? 0.9 : 1.4) * (big ? 1.8 : 1), color: big ? GOLD : 0xffffff, life: 0.35 });
+    // one tap, one heart: it grows a little with each tap in a row
+    this.spawnFx('heart', head, {
+      vx: rand(-0.25, 0.25), vy: 3.2, vz: rand(-0.25, 0.25),
+      size: (a.kind === 'hen' ? 0.5 : 0.7) * (1 + Math.min(c - 1, 9) * 0.07) * (big ? 1.35 : 1),
+      color: 0xffffff, life: 1.4
+    });
+    this.spawnFx('ring', head, { size: (a.kind === 'hen' ? 0.9 : 1.3) * (big ? 1.6 : 1), color: 0xffffff, life: 0.3 });
     this.onJoy && this.onJoy(big ? 'big' : 'pop', c);
   }
 
@@ -568,7 +565,7 @@ export class PastureScene {
     Object.assign(f, { dead: false, t: -(o.delay || 0), life: o.life, size: o.size, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, sway: Math.random() * 6 });
     f.sprite.position.copy(at);
     f.sprite.material.color.setHex(o.color);
-    f.sprite.material.rotation = type === 'heart' ? rand(-0.35, 0.35) : 0;
+    f.sprite.material.rotation = type === 'heart' ? rand(-0.15, 0.15) : 0;
     f.sprite.visible = false;
   }
 
@@ -588,7 +585,7 @@ export class PastureScene {
       // hearts: burst out, float up with a wobble, elastic pop-in, fade out
       f.vx *= Math.pow(0.12, dt); f.vz *= Math.pow(0.12, dt);
       f.vy = lerp(f.vy, 1.1, 1 - Math.pow(0.05, dt));
-      s.position.x += (f.vx + Math.sin(f.t * 5 + f.sway) * 0.35) * dt;
+      s.position.x += (f.vx + Math.sin(f.t * 4 + f.sway) * 0.25) * dt;
       s.position.y += f.vy * dt;
       s.position.z += f.vz * dt;
       const inT = Math.min(1, f.t / 0.22);
